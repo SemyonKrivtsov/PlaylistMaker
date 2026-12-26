@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -254,8 +255,11 @@ private fun SearchInputField(
         if (query.isNotEmpty()) {
             Image(
                 painter = painterResource(id = R.drawable.ic_clear_36),
-                contentDescription = null,
-                modifier = Modifier.clickable(onClick = onClearClick),
+                contentDescription = stringResource(id = R.string.clear_search),
+                modifier = Modifier.clickable(
+                    role = Role.Button,
+                    onClick = onClearClick,
+                ),
             )
         }
     }

@@ -35,12 +35,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.annotation.DrawableRes
 import com.example.playlistmaker.R
 import com.example.playlistmaker.domain.library.model.Playlist
 import com.example.playlistmaker.domain.search.model.Track
@@ -88,7 +93,6 @@ fun PlayerScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlayerScreenContent(
     track: Track,
@@ -106,15 +110,6 @@ fun PlayerScreenContent(
     modifier: Modifier = Modifier,
 ) {
     val colors = PlaylistMakerTheme.colors
-    val formattedDuration = remember(track.trackTimeMillis) {
-        TimeFormatter.formatMillis(track.trackTimeMillis)
-    }
-    val releaseYear = remember(track.releaseDate) {
-        track.releaseDate?.take(4).orEmpty()
-    }
-    val coverArtwork = remember(track.artworkUrl100) {
-        track.getCoverArtwork()
-    }
 
     Column(
         modifier = modifier
@@ -129,181 +124,260 @@ fun PlayerScreenContent(
                 .weight(1f)
                 .verticalScroll(rememberScrollState()),
         ) {
-            ArtworkImage(
-                model = coverArtwork,
-                placeholderRes = R.drawable.ic_track_placeholder,
-                contentDescription = track.trackName,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 24.dp, top = 26.dp, end = 24.dp)
-                    .aspectRatio(1f)
-                    .clip(RoundedCornerShape(8.dp)),
+            PlayerTrackHeader(track = track)
+
+            PlayerControls(
+                playerState = playerState,
+                isFavourite = isFavourite,
+                onOpenPlaylistsSheet = onOpenPlaylistsSheet,
+                onPlayPauseClick = onPlayPauseClick,
+                onFavouriteClick = onFavouriteClick,
             )
 
-            Text(
-                text = track.trackName,
-                style = MaterialTheme.typography.titleLarge,
-                color = colors.textPrimary,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 24.dp, top = 24.dp, end = 24.dp),
-            )
-
-            Text(
-                text = track.artistName,
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.textPrimary,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 24.dp, top = 12.dp, end = 24.dp),
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 24.dp, top = 30.dp, end = 24.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(51.dp)
-                        .clip(CircleShape)
-                        .background(colors.roundButtonBackground)
-                        .clickable(onClick = onOpenPlaylistsSheet),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_add_favourite_23),
-                        contentDescription = stringResource(id = R.string.add_to_playlist_title),
-                        tint = YpWhite,
-                    )
-                }
-
-                val isPlaying = playerState is PlayerState.Playing
-                val isPlayEnabled = playerState !is PlayerState.Default
-                Image(
-                    painter = painterResource(
-                        id = if (isPlaying) R.drawable.ic_pause_100 else R.drawable.ic_play_100
-                    ),
-                    contentDescription = stringResource(
-                        id = if (isPlaying) R.string.playback_pause else R.string.playback_play
-                    ),
-                    modifier = Modifier
-                        .size(100.dp)
-                        .clip(CircleShape)
-                        .clickable(
-                            enabled = isPlayEnabled,
-                            onClick = onPlayPauseClick,
-                        ),
-                )
-
-                Box(
-                    modifier = Modifier
-                        .size(51.dp)
-                        .clip(CircleShape)
-                        .background(colors.roundButtonBackground)
-                        .clickable(onClick = onFavouriteClick),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(
-                            id = if (isFavourite) R.drawable.ic_like_filled_25 else R.drawable.ic_like_25
-                        ),
-                        contentDescription = null,
-                        tint = if (isFavourite) colors.likeActive else YpWhite,
-                    )
-                }
-            }
-
-            Text(
-                text = playerState.progress,
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.textPrimary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, top = 30.dp, end = 16.dp, bottom = 28.dp),
-            ) {
-                TrackInfoRow(
-                    label = stringResource(id = R.string.duration),
-                    value = formattedDuration,
-                )
-                if (!track.collectionName.isNullOrEmpty()) {
-                    TrackInfoRow(
-                        label = stringResource(id = R.string.album_label),
-                        value = track.collectionName,
-                    )
-                }
-                if (releaseYear.isNotEmpty()) {
-                    TrackInfoRow(
-                        label = stringResource(id = R.string.year_label),
-                        value = releaseYear,
-                    )
-                }
-                TrackInfoRow(
-                    label = stringResource(id = R.string.genre_label),
-                    value = track.primaryGenreName,
-                )
-                TrackInfoRow(
-                    label = stringResource(id = R.string.country_label),
-                    value = track.country,
-                )
-            }
+            PlayerTrackMetadata(track = track)
         }
     }
 
     if (isPlaylistsSheetVisible) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
-        ModalBottomSheet(
-            onDismissRequest = onDismissPlaylistsSheet,
-            sheetState = sheetState,
-            shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-            containerColor = colors.background,
-            scrimColor = colors.bottomSheetOverlay,
-            dragHandle = { BottomSheetDragHandle() },
+        AddToPlaylistBottomSheet(
+            playlists = playlists,
+            onDismiss = onDismissPlaylistsSheet,
+            onPlaylistClick = onPlaylistClick,
+            onNewPlaylistClick = onNewPlaylistClick,
+        )
+    }
+}
+
+@Composable
+private fun PlayerTrackHeader(
+    track: Track,
+) {
+    val colors = PlaylistMakerTheme.colors
+    val coverArtwork = remember(track.artworkUrl100) {
+        track.getCoverArtwork()
+    }
+
+    ArtworkImage(
+        model = coverArtwork,
+        placeholderRes = R.drawable.ic_track_placeholder,
+        contentDescription = track.trackName,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, top = 26.dp, end = 24.dp)
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(8.dp)),
+    )
+
+    Text(
+        text = track.trackName,
+        style = MaterialTheme.typography.titleLarge,
+        color = colors.textPrimary,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, top = 24.dp, end = 24.dp),
+    )
+
+    Text(
+        text = track.artistName,
+        style = MaterialTheme.typography.labelLarge,
+        color = colors.textPrimary,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, top = 12.dp, end = 24.dp),
+    )
+}
+
+@Composable
+private fun PlayerControls(
+    playerState: PlayerState,
+    isFavourite: Boolean,
+    onOpenPlaylistsSheet: () -> Unit,
+    onPlayPauseClick: () -> Unit,
+    onFavouriteClick: () -> Unit,
+) {
+    val colors = PlaylistMakerTheme.colors
+    val isPlaying = playerState is PlayerState.Playing
+    val isPlayEnabled = playerState !is PlayerState.Default
+    val favouriteDescription = stringResource(
+        id = if (isFavourite) R.string.remove_from_favourites else R.string.add_to_favourites,
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, top = 30.dp, end = 24.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PlayerCircleActionButton(
+            iconRes = R.drawable.ic_add_favourite_23,
+            iconTint = YpWhite,
+            contentDescription = stringResource(id = R.string.add_to_playlist_title),
+            onClick = onOpenPlaylistsSheet,
+        )
+
+        Image(
+            painter = painterResource(
+                id = if (isPlaying) R.drawable.ic_pause_100 else R.drawable.ic_play_100,
+            ),
+            contentDescription = stringResource(
+                id = if (isPlaying) R.string.playback_pause else R.string.playback_play,
+            ),
+            modifier = Modifier
+                .size(100.dp)
+                .clip(CircleShape)
+                .clickable(
+                    enabled = isPlayEnabled,
+                    role = Role.Button,
+                    onClick = onPlayPauseClick,
+                ),
+        )
+
+        PlayerCircleActionButton(
+            iconRes = if (isFavourite) R.drawable.ic_like_filled_25 else R.drawable.ic_like_25,
+            iconTint = if (isFavourite) colors.likeActive else YpWhite,
+            contentDescription = favouriteDescription,
+            onClick = onFavouriteClick,
+        )
+    }
+
+    Text(
+        text = playerState.progress,
+        style = MaterialTheme.typography.labelLarge,
+        color = colors.textPrimary,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp),
+    )
+}
+
+@Composable
+private fun PlayerCircleActionButton(
+    @DrawableRes iconRes: Int,
+    iconTint: Color,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = PlaylistMakerTheme.colors
+
+    Box(
+        modifier = modifier
+            .size(51.dp)
+            .clip(CircleShape)
+            .background(colors.roundButtonBackground)
+            .semantics { this.contentDescription = contentDescription }
+            .clickable(
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(id = iconRes),
+            contentDescription = null,
+            tint = iconTint,
+        )
+    }
+}
+
+@Composable
+private fun PlayerTrackMetadata(
+    track: Track,
+) {
+    val formattedDuration = remember(track.trackTimeMillis) {
+        TimeFormatter.formatMillis(track.trackTimeMillis)
+    }
+    val releaseYear = remember(track.releaseDate) {
+        track.releaseDate?.take(4).orEmpty()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, top = 30.dp, end = 16.dp, bottom = 28.dp),
+    ) {
+        TrackInfoRow(
+            label = stringResource(id = R.string.duration),
+            value = formattedDuration,
+        )
+        if (!track.collectionName.isNullOrEmpty()) {
+            TrackInfoRow(
+                label = stringResource(id = R.string.album_label),
+                value = track.collectionName,
+            )
+        }
+        if (releaseYear.isNotEmpty()) {
+            TrackInfoRow(
+                label = stringResource(id = R.string.year_label),
+                value = releaseYear,
+            )
+        }
+        TrackInfoRow(
+            label = stringResource(id = R.string.genre_label),
+            value = track.primaryGenreName,
+        )
+        TrackInfoRow(
+            label = stringResource(id = R.string.country_label),
+            value = track.country,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddToPlaylistBottomSheet(
+    playlists: List<Playlist>,
+    onDismiss: () -> Unit,
+    onPlaylistClick: (Playlist) -> Unit,
+    onNewPlaylistClick: () -> Unit,
+) {
+    val colors = PlaylistMakerTheme.colors
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+        containerColor = colors.background,
+        scrimColor = colors.bottomSheetOverlay,
+        dragHandle = { BottomSheetDragHandle() },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(
+            Text(
+                text = stringResource(id = R.string.add_to_playlist_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.textPrimary,
+                textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .padding(top = 12.dp, bottom = 15.dp),
+            )
+
+            PrimaryPillButton(
+                text = stringResource(id = R.string.new_playlist),
+                onClick = onNewPlaylistClick,
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(
-                    text = stringResource(id = R.string.add_to_playlist_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = colors.textPrimary,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp, bottom = 15.dp),
-                )
-
-                PrimaryPillButton(
-                    text = stringResource(id = R.string.new_playlist),
-                    onClick = onNewPlaylistClick,
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    items(
-                        items = playlists,
-                        key = { it.id },
-                    ) { playlist ->
-                        PlaylistRowItem(
-                            playlist = playlist,
-                            onClick = { onPlaylistClick(playlist) },
-                        )
-                    }
+                items(
+                    items = playlists,
+                    key = { it.id },
+                ) { playlist ->
+                    PlaylistRowItem(
+                        playlist = playlist,
+                        onClick = { onPlaylistClick(playlist) },
+                    )
                 }
             }
         }

@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -83,7 +84,6 @@ fun PlaylistScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlaylistScreenContent(
     state: PlaylistScreenState?,
@@ -95,31 +95,103 @@ fun PlaylistScreenContent(
     onDeletePlaylist: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (state == null) {
+        PlaylistLoadingPlaceholder(
+            onNavigateBack = onNavigateBack,
+            modifier = modifier,
+        )
+        return
+    }
+
+    var isMenuSheetVisible by rememberSaveable { mutableStateOf(false) }
+    var trackPendingDelete by rememberSaveable { mutableStateOf<Track?>(null) }
+    var showDeletePlaylistDialog by rememberSaveable { mutableStateOf(false) }
+
+    PlaylistDetailsScaffold(
+        state = state,
+        onNavigateBack = onNavigateBack,
+        onShareClick = onShareClick,
+        onMenuClick = { isMenuSheetVisible = true },
+        onTrackClick = onTrackClick,
+        onTrackLongClick = { trackPendingDelete = it },
+        modifier = modifier,
+    )
+
+    if (isMenuSheetVisible) {
+        PlaylistMenuBottomSheet(
+            playlist = state.playlist,
+            tracksCount = state.tracks.size,
+            onDismiss = { isMenuSheetVisible = false },
+            onShareClick = {
+                isMenuSheetVisible = false
+                onShareClick()
+            },
+            onEditClick = {
+                isMenuSheetVisible = false
+                onEditClick()
+            },
+            onDeleteClick = {
+                isMenuSheetVisible = false
+                showDeletePlaylistDialog = true
+            },
+        )
+    }
+
+    PlaylistDialogs(
+        playlistTitle = state.playlist.title,
+        trackPendingDelete = trackPendingDelete,
+        showDeletePlaylistDialog = showDeletePlaylistDialog,
+        onDismissDeleteTrack = { trackPendingDelete = null },
+        onConfirmDeleteTrack = { track ->
+            trackPendingDelete = null
+            onDeleteTrack(track)
+        },
+        onDismissDeletePlaylist = { showDeletePlaylistDialog = false },
+        onConfirmDeletePlaylist = {
+            showDeletePlaylistDialog = false
+            onDeletePlaylist()
+        },
+    )
+}
+
+@Composable
+private fun PlaylistLoadingPlaceholder(
+    onNavigateBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = PlaylistMakerTheme.colors
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.playlistScreenBackground),
+    ) {
+        AppTopBar(
+            onNavigateBack = onNavigateBack,
+            backgroundColor = Color.Transparent,
+            contentColor = colors.playlistScreenText,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlaylistDetailsScaffold(
+    state: PlaylistScreenState,
+    onNavigateBack: () -> Unit,
+    onShareClick: () -> Unit,
+    onMenuClick: () -> Unit,
+    onTrackClick: (Track) -> Unit,
+    onTrackLongClick: (Track) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = PlaylistMakerTheme.colors
     val density = LocalDensity.current
     val windowSize = LocalWindowInfo.current.containerSize
 
-    if (state == null) {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .background(colors.playlistScreenBackground),
-        ) {
-            AppTopBar(
-                onNavigateBack = onNavigateBack,
-                backgroundColor = Color.Transparent,
-                contentColor = colors.playlistScreenText,
-            )
-        }
-        return
-    }
-
     var containerWidthPx by remember { mutableIntStateOf(0) }
     var containerHeightPx by remember { mutableIntStateOf(0) }
     var headerHeightPx by remember { mutableIntStateOf(0) }
-    var isMenuSheetVisible by rememberSaveable { mutableStateOf(false) }
-    var trackPendingDelete by rememberSaveable { mutableStateOf<Track?>(null) }
-    var showDeletePlaylistDialog by rememberSaveable { mutableStateOf(false) }
 
     val scaffoldState = rememberBottomSheetScaffoldState(
         bottomSheetState = rememberStandardBottomSheetState(
@@ -130,13 +202,10 @@ fun PlaylistScreenContent(
 
     val playlist = state.playlist
     val hasDescription = !playlist.description.isNullOrBlank()
-    val trackCountText = trackCountText(state.tracks.size)
-    val minutesText = pluralStringResource(
-        id = R.plurals.minutes_count,
-        count = state.durationMinutes,
-        state.durationMinutes,
+    val infoText = playlistInfoText(
+        durationMinutes = state.durationMinutes,
+        tracksCount = state.tracks.size,
     )
-    val infoText = stringResource(id = R.string.playlist_info, minutesText, trackCountText)
     val coverFile = remember(playlist.coverPath) {
         playlist.coverPath?.let { File(it) }
     }
@@ -174,7 +243,7 @@ fun PlaylistScreenContent(
                 PlaylistTracksSheetContent(
                     tracks = state.tracks,
                     onTrackClick = onTrackClick,
-                    onTrackLongClick = { trackPendingDelete = it },
+                    onTrackLongClick = onTrackLongClick,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(sheetContentHeight),
@@ -187,54 +256,52 @@ fun PlaylistScreenContent(
                 infoText = infoText,
                 onNavigateBack = onNavigateBack,
                 onShareClick = onShareClick,
-                onMenuClick = { isMenuSheetVisible = true },
+                onMenuClick = onMenuClick,
                 modifier = Modifier
                     .fillMaxWidth()
                     .onSizeChanged { headerHeightPx = it.height },
             )
         }
     }
+}
 
-    if (isMenuSheetVisible) {
-        PlaylistMenuBottomSheet(
-            playlist = playlist,
-            tracksCount = state.tracks.size,
-            onDismiss = { isMenuSheetVisible = false },
-            onShareClick = {
-                isMenuSheetVisible = false
-                onShareClick()
-            },
-            onEditClick = {
-                isMenuSheetVisible = false
-                onEditClick()
-            },
-            onDeleteClick = {
-                isMenuSheetVisible = false
-                showDeletePlaylistDialog = true
-            },
-        )
-    }
+@Composable
+private fun playlistInfoText(
+    durationMinutes: Int,
+    tracksCount: Int,
+): String {
+    val trackCountText = trackCountText(tracksCount)
+    val minutesText = pluralStringResource(
+        id = R.plurals.minutes_count,
+        count = durationMinutes,
+        durationMinutes,
+    )
+    return stringResource(id = R.string.playlist_info, minutesText, trackCountText)
+}
 
-    val trackToDelete = trackPendingDelete
-    if (trackToDelete != null) {
+@Composable
+private fun PlaylistDialogs(
+    playlistTitle: String,
+    trackPendingDelete: Track?,
+    showDeletePlaylistDialog: Boolean,
+    onDismissDeleteTrack: () -> Unit,
+    onConfirmDeleteTrack: (Track) -> Unit,
+    onDismissDeletePlaylist: () -> Unit,
+    onConfirmDeletePlaylist: () -> Unit,
+) {
+    if (trackPendingDelete != null) {
         PlaylistConfirmDialog(
             text = stringResource(id = R.string.dialog_delete_track),
-            onDismiss = { trackPendingDelete = null },
-            onConfirm = {
-                trackPendingDelete = null
-                onDeleteTrack(trackToDelete)
-            },
+            onDismiss = onDismissDeleteTrack,
+            onConfirm = { onConfirmDeleteTrack(trackPendingDelete) },
         )
     }
 
     if (showDeletePlaylistDialog) {
         PlaylistConfirmDialog(
-            text = stringResource(id = R.string.dialog_delete_playlist, playlist.title),
-            onDismiss = { showDeletePlaylistDialog = false },
-            onConfirm = {
-                showDeletePlaylistDialog = false
-                onDeletePlaylist()
-            },
+            text = stringResource(id = R.string.dialog_delete_playlist, playlistTitle),
+            onDismiss = onDismissDeletePlaylist,
+            onConfirm = onConfirmDeletePlaylist,
         )
     }
 }
@@ -249,78 +316,112 @@ private fun PlaylistHeader(
     onMenuClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    Column(modifier = modifier) {
+        PlaylistCoverWithTopBar(
+            coverFile = coverFile,
+            onNavigateBack = onNavigateBack,
+        )
+        PlaylistInfoSection(
+            title = playlist.title,
+            description = playlist.description,
+            infoText = infoText,
+            onShareClick = onShareClick,
+            onMenuClick = onMenuClick,
+        )
+    }
+}
+
+@Composable
+private fun PlaylistCoverWithTopBar(
+    coverFile: File?,
+    onNavigateBack: () -> Unit,
+) {
     val colors = PlaylistMakerTheme.colors
 
-    Column(modifier = modifier) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            ArtworkImage(
-                model = coverFile,
-                placeholderRes = R.drawable.ic_playlist_placeholder,
-                contentDescription = stringResource(id = R.string.playlist_cover),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f),
-            )
-            AppTopBar(
-                onNavigateBack = onNavigateBack,
-                backgroundColor = Color.Transparent,
-                contentColor = colors.playlistScreenText,
-            )
-        }
-
-        Column(
+    Box(modifier = Modifier.fillMaxWidth()) {
+        ArtworkImage(
+            model = coverFile,
+            placeholderRes = R.drawable.ic_playlist_placeholder,
+            contentDescription = stringResource(id = R.string.playlist_cover),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-        ) {
+                .aspectRatio(1f),
+        )
+        AppTopBar(
+            onNavigateBack = onNavigateBack,
+            backgroundColor = Color.Transparent,
+            contentColor = colors.playlistScreenText,
+        )
+    }
+}
+
+@Composable
+private fun PlaylistInfoSection(
+    title: String,
+    description: String?,
+    infoText: String,
+    onShareClick: () -> Unit,
+    onMenuClick: () -> Unit,
+) {
+    val colors = PlaylistMakerTheme.colors
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineMedium,
+            color = colors.playlistScreenText,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 24.dp),
+        )
+
+        if (!description.isNullOrBlank()) {
             Text(
-                text = playlist.title,
-                style = MaterialTheme.typography.headlineMedium,
+                text = description,
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp),
                 color = colors.playlistScreenText,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 24.dp),
-            )
-
-            val description = playlist.description
-            if (!description.isNullOrBlank()) {
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp),
-                    color = colors.playlistScreenText,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
-
-            Text(
-                text = infoText,
-                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp),
-                color = colors.playlistScreenText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 8.dp),
             )
+        }
 
-            Row(
-                modifier = Modifier.padding(top = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_share_24),
-                    contentDescription = stringResource(id = R.string.share),
-                    tint = colors.playlistScreenText,
-                    modifier = Modifier.clickable(onClick = onShareClick),
-                )
-                Spacer(modifier = Modifier.width(16.dp))
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_more_24),
-                    contentDescription = stringResource(id = R.string.playlist_menu),
-                    tint = colors.playlistScreenText,
-                    modifier = Modifier.clickable(onClick = onMenuClick),
-                )
-            }
+        Text(
+            text = infoText,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp),
+            color = colors.playlistScreenText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+
+        Row(
+            modifier = Modifier.padding(top = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_share_24),
+                contentDescription = stringResource(id = R.string.share),
+                tint = colors.playlistScreenText,
+                modifier = Modifier.clickable(
+                    role = Role.Button,
+                    onClick = onShareClick,
+                ),
+            )
+            Spacer(modifier = Modifier.width(16.dp))
+            Icon(
+                painter = painterResource(id = R.drawable.ic_more_24),
+                contentDescription = stringResource(id = R.string.playlist_menu),
+                tint = colors.playlistScreenText,
+                modifier = Modifier.clickable(
+                    role = Role.Button,
+                    onClick = onMenuClick,
+                ),
+            )
         }
     }
 }
