@@ -18,11 +18,34 @@ class SearchViewModel(
 ) : ViewModel() {
 
     private val stateLiveData = MutableLiveData<SearchState>(SearchState.Empty)
+    private val queryLiveData = MutableLiveData("")
     private var searchJob: Job? = null
     private var historyJob: Job? = null
     private var isClickAllowed = true
 
     fun observeState(): LiveData<SearchState> = stateLiveData
+    fun observeQuery(): LiveData<String> = queryLiveData
+
+    fun onQueryChanged(query: String) {
+        if (queryLiveData.value == query) return
+        queryLiveData.value = query
+        if (query.isEmpty()) {
+            showHistory()
+        } else {
+            searchDebounce(query)
+        }
+    }
+
+    fun onClearClicked() {
+        queryLiveData.value = ""
+        showHistory()
+    }
+
+    fun onSearchFocused() {
+        if (queryLiveData.value.isNullOrEmpty()) {
+            showHistory()
+        }
+    }
 
     fun searchDebounce(query: String) {
         searchJob?.cancel()
@@ -32,7 +55,7 @@ class SearchViewModel(
         }
     }
 
-    fun searchImmediately(query: String) {
+    fun searchImmediately(query: String = queryLiveData.value.orEmpty()) {
         searchJob?.cancel()
         searchJob = viewModelScope.launch { searchRequest(query) }
     }

@@ -14,27 +14,32 @@ open class NewPlaylistViewModel(
     protected val playlistInteractor: PlaylistInteractor
 ) : ViewModel() {
 
-    protected var title: String = ""
-    protected var description: String = ""
     protected var isCreating = false
 
+    protected val titleLiveData = MutableLiveData("")
+    protected val descriptionLiveData = MutableLiveData("")
     protected val coverUriLiveData = MutableLiveData<String?>(null)
     private val isCreateAvailableLiveData = MutableLiveData(false)
     protected val playlistCreatedLiveData = SingleLiveEvent<String>()
     protected val createErrorLiveData = SingleLiveEvent<Unit>()
 
+    protected val title: String get() = titleLiveData.value.orEmpty()
+    protected val description: String get() = descriptionLiveData.value.orEmpty()
+
+    fun observeTitle(): LiveData<String> = titleLiveData
+    fun observeDescription(): LiveData<String> = descriptionLiveData
     fun observeCoverUri(): LiveData<String?> = coverUriLiveData
     fun observeCreateAvailable(): LiveData<Boolean> = isCreateAvailableLiveData
     fun observePlaylistCreated(): LiveData<String> = playlistCreatedLiveData
     fun observeCreateError(): LiveData<Unit> = createErrorLiveData
 
     fun onTitleChanged(value: String) {
-        title = value
+        titleLiveData.value = value
         isCreateAvailableLiveData.value = value.isNotBlank()
     }
 
     fun onDescriptionChanged(value: String) {
-        description = value
+        descriptionLiveData.value = value
     }
 
     fun onCoverSelected(uri: String) {
